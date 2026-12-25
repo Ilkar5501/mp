@@ -1,3 +1,4 @@
+from ..christmas import FUSIONS
 import math
 import discord
 from ..data import CHAR_BY_ID
@@ -28,25 +29,25 @@ class FuseView(OwnedView):
         super().__init__(uid);self.store=store;self.cards=cards;self.first=None;self.second=None;self.page=0;self.build()
     def build(self):
         self.clear_items()
-        candidates=[c for c in self.cards if c.character_id=='Oikawa — Young Emperor'] if self.first is None else [c for c in self.cards if c.character_id=='Kageyama — King of the Lost Court' and c.merge_level==self.first.merge_level]
+        candidates=[c for c in self.cards if c.character_id in FUSIONS] if self.first is None else [c for c in self.cards if c.character_id==FUSIONS[self.first.character_id][0] and c.merge_level==self.first.merge_level]
         if not candidates:
             b=discord.ui.Button(label='No matching ingredients',disabled=True);self.add_item(b)
         else:
             page=candidates[self.page*25:self.page*25+25]
-            select=discord.ui.Select(placeholder='Choose Oikawa — Young Emperor' if self.first is None else 'Choose matching Kageyama',options=[discord.SelectOption(label=f'+{c.merge_level} · {CHAR_BY_ID[c.character_id].title}',description=c.instance_id,value=c.instance_id) for c in page])
+            select=discord.ui.Select(placeholder='Choose Oikawa or Atsumu' if self.first is None else 'Choose the matching partner',options=[discord.SelectOption(label=f'+{c.merge_level} · {CHAR_BY_ID[c.character_id].title}',description=c.instance_id,value=c.instance_id) for c in page])
             async def choose(i):
                 selected=next(c for c in self.cards if c.instance_id==select.values[0])
                 if self.first is None:self.first=selected;self.page=0;self.build();await i.response.edit_message(view=self)
                 else:
                     self.second=selected;level,coins,marks=await self.store.fuse(self.uid,self.first.instance_id,self.second.instance_id)
-                    await i.response.edit_message(content=f'Fuse these two cards into **Kings of the Playground +{level}** for **{coins:,} coins + {marks} AF1 Marks**? Both ingredients are consumed, including their shiny unlocks. The Duo has its own shiny slots.',view=FuseConfirm(self.store,self.uid,self.first.instance_id,self.second.instance_id))
+                    await i.response.edit_message(content=f'Fuse these two cards into **{FUSIONS[self.first.character_id][1]} +{level}** for **{coins:,} coins + {marks} AF1 Marks**? Both ingredients are consumed, including their shiny unlocks. The Duo has its own shiny slots.',view=FuseConfirm(self.store,self.uid,self.first.instance_id,self.second.instance_id))
             select.callback=choose;self.add_item(select)
             for text,d in [('Previous',-1),('Next',1)]:
                 b=discord.ui.Button(label=text,row=1,disabled=not 0<=self.page+d<math.ceil(len(candidates)/25))
                 async def nav(i,delta=d):self.page+=delta;self.build();await i.response.edit_message(view=self)
                 b.callback=nav;self.add_item(b)
         if self.first:
-            b=discord.ui.Button(label='Change Oikawa',row=2)
+            b=discord.ui.Button(label='Change first card',row=2)
             async def back(i):self.first=None;self.page=0;self.build();await i.response.edit_message(view=self)
             b.callback=back;self.add_item(b)
 
@@ -56,7 +57,7 @@ class FuseConfirm(OwnedView):
     @discord.ui.button(label='Confirm fusion',style=discord.ButtonStyle.danger)
     async def confirm(self,i,button):
         card=await self.store.fuse(self.uid,self.a,self.b,confirm=True);self.stop()
-        await i.response.edit_message(content=f'Created **Oikawa & Kageyama — Kings of the Playground +{card.merge_level}**. Card ID: `{card.instance_id}`.',view=None)
+        await i.response.edit_message(content=f'Created **{card.character_id} +{card.merge_level}**. Card ID: `{card.instance_id}`.',view=None)
     @discord.ui.button(label='Cancel')
     async def cancel(self,i,button):self.stop();await i.response.edit_message(content='Fusion cancelled.',view=None)
 

@@ -115,7 +115,7 @@ class RaidStore(CommunityStore):
         return [i for i in rows if i['detail'] in ITEM_BY_KEY and can_equip(ITEM_BY_KEY[i['detail']],CHAR_BY_ID[card.character_id])]
 
     async def craft_sources(self,uid,char):
-        if char.event_pack:raise ValueError('Bonyari High cards are exclusive to the Nisekyu!! Pack and cannot be crafted.')
+        if char.event_pack:raise ValueError('Limited card. Use ;c26 for Christmas recipes. Bonyari High cards are pack-exclusive.')
         if char.is_duo:raise ValueError('Duo cards are made with ;fuse, using both required character cards and AF1 Marks.')
         async with self.db.connect() as c:
             count=await shard_balance(c,uid,'character_shard',char.id)
@@ -128,6 +128,7 @@ class RaidStore(CommunityStore):
             if source=='item':
                 item=ITEM_BY_KEY.get(target)
                 if not item:raise ValueError('No matching item.')
+                if target=='santas_hat':raise ValueError('Use ;c26 craft hat.')
                 if item.get('signature'):
                     await consume_shards(c,uid,'item_shard',target,item['shard_cost'])
                     shard_ids=item.get('character_shard_ids',[item['character_id']])
@@ -146,7 +147,7 @@ class RaidStore(CommunityStore):
             else:
                 char=CHAR_BY_ID.get(target)
                 if not char or source not in ('character','school'):raise ValueError('No matching crafting recipe.')
-                if char.event_pack:raise ValueError('Bonyari High cards are exclusive to the Nisekyu!! Pack and cannot be crafted.')
+                if char.event_pack:raise ValueError('Limited card. Use ;c26 for Christmas recipes. Bonyari High cards are pack-exclusive.')
                 if char.is_duo:raise ValueError('Create Duo cards with ;fuse.')
                 kind,detail,cost='character_shard',target,CHARACTER_SHARD_COST[char.rarity]
             if source=='school':
@@ -244,6 +245,17 @@ class RaidStore(CommunityStore):
 
     async def start(self,uid,username,channel,slot,fmt,theme,expected_index=None,difficulty='hard'):
         from .raids import RAID_TEAMS,RAID_POOLS,team_index,cpu_specs,raid_team,DIFFICULTIES
+        if theme=='c26':
+            from .christmas import active,cpu
+            async with self.tx() as c:
+                if not active():raise ValueError('Christmas raids are closed.')
+                if await self.one(c,"SELECT 1 FROM raid_runs WHERE owner_id=? AND status IN ('running','broken')",(uid,)):raise ValueError('Finish your current raid first.')
+                b=snapshot_specs(cpu(difficulty,fmt))
+                a=await self._team_snapshot(c,uid,slot,fmt)
+                state=dict(a=a,b=b,format=fmt,theme=theme,difficulty=difficulty,username=username,opponent_name='Christmas ’26')
+                sid='raid-'+uuid.uuid4().hex[:12]
+                await c.execute("INSERT INTO raid_runs VALUES (?,?,?,'running',?,?)",(sid,uid,channel,json.dumps(state),now()))
+                return await self.raid(sid,c)
         if difficulty not in DIFFICULTIES:raise ValueError('Choose Easy, Hard or Extreme.')
         if difficulty=='extreme' and fmt!=6:raise ValueError('Extreme raids are 6v6 only.')
         async with self.tx() as c:
@@ -273,7 +285,11 @@ class RaidStore(CommunityStore):
             uid=row['owner_id'];st=row['state'];reward=None
             from .youth_rewards import loss_reward,duplicate,currency,extra
             st['reward_attempted']=result['winner_side']=='A' or (result['winner_side']=='B' and loss_reward(st.get('a'),key=sid))
-            if st['reward_attempted']:
+            if st['theme']=='c26':
+                from .christmas import settle
+                st['reward_version']=3
+                if st['reward_attempted']:await settle(c,uid,st,random.Random(sid))
+            elif st['reward_attempted']:
                 reward_day=local_date_key();reward_week=week_key_for(datetime.fromisoformat(reward_day))
                 earned=await self.shard_progress(uid,c,day=reward_day,week=reward_week)
                 difficulty=st.get('difficulty','hard')

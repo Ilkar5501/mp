@@ -13,11 +13,11 @@ def valid_characters(characters):
 
 def validate_characters(characters):
     if not valid_characters(characters):
-        raise ValueError('A team cannot contain duplicate characters or a Duo alongside either of its component characters.')
+        raise ValueError('A team cannot contain duplicate characters or a Duo or Quartet alongside a member.')
 
 
 def validate_duos(characters):
     """AF1 and scripted enemies retain their existing variant rules."""
-    for duo in (c for c in characters if c.is_duo):
+    for duo in (c for c in characters if c.components):
         if any(c is not duo and identities(duo) & identities(c) for c in characters):
-            raise ValueError('A Duo cannot share a team with either component character.')
+            raise ValueError('A Duo or Quartet cannot share a team with a member.')

@@ -1,7 +1,7 @@
 """Searchable three-item catalogue with per-player daily shard progress."""
 import math
 import discord
-from ..items import ITEMS,SIGNATURE_ITEMS,find_items
+from ..items import HAT,ITEMS,SIGNATURE_ITEMS,find_items
 from ..raid_store import RaidStore
 from ..ui import SafeView,PURPLE
 
@@ -19,7 +19,7 @@ class ItemBrowser(SafeView):
     def __init__(self,bot,uid,matches,progress):
         super().__init__(timeout=600)
         self.bot=bot;self.uid=uid;self.matches=matches;self.progress=progress;self.page=0;self.menu_page=0
-        self.catalogue=sorted(ITEMS+SIGNATURE_ITEMS,key=lambda x:(bool(x.get('signature')),x['name']))
+        self.catalogue=sorted(ITEMS+SIGNATURE_ITEMS+[HAT],key=lambda x:(bool(x.get('signature')),x['name']))
         self.build()
 
     async def interaction_check(self,i):
@@ -34,6 +34,9 @@ class ItemBrowser(SafeView):
     def embed(self):
         blocks=[]
         for it in self.result_pages[self.page]:
+            if it['key']=='santas_hat':
+                blocks.append(f"> **Santa’s Hat**\n> {it['effect']}\n> Christmas ’26 cards only • 12 Bells, 12 Ornaments, 8 Noses, 8 Cookies • `;c26 craft hat` • Recycle for 100 Clan Dollars")
+                continue
             cost=it['shard_cost'];days=self.progress.get('_days',1)
             daily_cap=25 if it.get('signature') else it['daily_cap']
             cap=daily_cap*days;earned=self.progress.get(it['key'],0)

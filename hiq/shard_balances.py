@@ -59,6 +59,8 @@ async def consume(conn, owner_id, kind, detail, quantity):
 
 
 def label(kind, detail):
+    from .christmas import NAMES
+    if detail in NAMES:return detail
     from .items import ITEM_BY_KEY
     return (ITEM_BY_KEY.get(detail, {}).get('name', detail) if kind == 'item_shard' else detail) + ' Shard'
 

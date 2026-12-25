@@ -142,6 +142,7 @@ class AllForOneEngine(BattleEngine):
 
     @effect_owner
     def support_turn(self,source):
+        self.winter_turn(source)
         from .battle.roster_update import WALL
         if source.character.school=='Bonyari High':self.nisekyu_turn_start(source);return
         if source.char_id==WALL:self.roster_turn_start(source);return

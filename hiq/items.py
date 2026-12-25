@@ -7,13 +7,18 @@ from .config import DATA_DIR
 ITEMS=json.loads((DATA_DIR/'items.json').read_text(encoding='utf-8'))
 SIGNATURE_ITEMS=json.loads((DATA_DIR/'signature_items.json').read_text(encoding='utf-8'))
 ITEM_BY_KEY={i['key']:i for i in ITEMS+SIGNATURE_ITEMS}
+HAT=dict(key='santas_hat',name="Santa’s Hat",eligible="Christmas ’26",signature=True,
+         eligible_character_ids=['Kuroo — The Grinch','Akaashi — Silent Night','Christmas Quartet — A Very Silent Night'],
+         effect="Grants all base stats +2. Adds 1 to one random successful Christmas material drop per raid. Does not stack.",
+         shard_cost=40,recycle_value=100,theme='c26',aliases=['Santa Hat','Santas Hat'])
+ITEM_BY_KEY[HAT['key']]=HAT
 THEMES=('tactics','offense','defense','tempo','recovery')
 CHARACTER_SHARD_COST={1:1,2:3,3:5,4:7,5:9}
 
 def normalize(text):return re.sub(r'[^a-z0-9]+',' ',text.casefold().replace("'","").replace('’','')).strip()
 
 def find_items(text='',*,include_signatures=False):
-    catalogue=ITEMS+SIGNATURE_ITEMS if include_signatures else ITEMS
+    catalogue=ITEMS+SIGNATURE_ITEMS+[HAT] if include_signatures else ITEMS
     q=normalize(text)
     if not q:return list(catalogue)
     exact=[i for i in catalogue if q in (normalize(i['name']),normalize(i['key']),*(normalize(a) for a in i.get('aliases',[])))]

@@ -79,7 +79,8 @@ def ability_block(c: CharacterDef, slot: str) -> str:
 
 
 def card_embed(bot: discord.Client, card: CardInstance, *, art_slot=None) -> discord.Embed:
-    c = CHAR_BY_ID[card.character_id]
+    from .christmas import resolve_card
+    c = resolve_card(card,CHAR_BY_ID[card.character_id])
     stats = add_base_equipment(permanent_stats(c, card.merge_level, card.boon_stat, card.bane_stat),equipment_key(card))
     title = display_title(c)
     pow_emoji = resolve_custom_emoji(bot, 'pow')
@@ -109,6 +110,7 @@ def card_embed(bot: discord.Client, card: CardInstance, *, art_slot=None) -> dis
         ability_block(c, 'B'),
         '',
         ability_block(c, 'C'),
+        *(['', '**S slot**', ability_block(c, 'S')] if 'S' in c.abilities else []),
         DIVIDER,
         f'**Original Owner:** {card.original_owner_name}',
         f'**Full Instance ID:** `{card.full_instance_id}`',
@@ -164,6 +166,7 @@ def template_embed(bot: discord.Client, c: CharacterDef, *, art_slot=0) -> disco
         ability_block(c, 'B'),
         '',
         ability_block(c, 'C'),
+        *(['', '**S slot**', ability_block(c, 'S')] if 'S' in c.abilities else []),
     ]
     embed = discord.Embed(
         title=f'{"Duo" if c.is_duo else str(c.rarity)+"★"}  {display_title(c)}'+(f' · Shiny {art_slot}' if art_slot else ''),

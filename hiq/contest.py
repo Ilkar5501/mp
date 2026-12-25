@@ -26,6 +26,8 @@ SUPPORT_SLOTS={'Oikawa':('B','C'),'Ushijima':('C',),'Aran':('C',),
 
 
 def support_slots(char):
+    if char.name=='Christmas Quartet':return ('B','C','S')
+    if char.title=='The Unrivalled Twins':return ('C',)
     youth={'Old Friend':('B','C'),'Furious Upstart':('C',),'Young Emperor':('A','C'),'King of the Lost Court':('C',),'Kings of the Playground':('B','C')}
     if char.school=='Bonyari High':return ('B','C') if char.title=='Sweet Promise' else ('C',)
     if char.title in youth:return youth[char.title]
@@ -47,7 +49,7 @@ def support_note(index,char):
 def character(name,title=None):
     name=name.split('@',1)[0]
     if ' — ' in name:name,title=name.split(' — ',1)
-    if title is None:title={'Oikawa':'Grand Conductor','Hinata':'Wings of Dawn','Kageyama':'Crown of Precision','Hirugami':'The Immovable Gate'}.get(name)
+    if title is None:title={'Kuroo':"Black Cat's Gambit",'Bokuto':'Star of the Owls','Akaashi':'Architect of Calm','Oikawa':'Grand Conductor','Hinata':'Wings of Dawn','Kageyama':'Crown of Precision','Hirugami':'The Immovable Gate'}.get(name)
     matches=[c for c in CHARACTERS if c.name==name and (title is None or c.title==title)]
     if len(matches)!=1:raise ValueError('Choose an exact contest variant: '+name)
     return matches[0]
@@ -303,6 +305,7 @@ class ContestEngine(BattleEngine):
 
     @effect_owner
     def support_turn(self,source):
+        self.winter_turn(source)
         """Run only the listed slots, always selecting the sole active ally."""
         if source.character.school=='Bonyari High':self.nisekyu_turn_start(source);return
         if source.char_id==WALL:self.roster_turn_start(source);return

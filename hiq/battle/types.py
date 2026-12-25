@@ -103,7 +103,7 @@ class BattleUnit:
             if exp is not None: existing.expires_after_action=max(existing.expires_after_action or 0,exp)
 
     def add_debuff(self, stat: str, value: int, *, through_next_action: bool = True, turn: int | None = None) -> None:
-        if value >= 0: return
+        if value >= 0 or self.title=='Ordinary Ace': return
         engine=self.engine_ref() if self.engine_ref is not None else None
         if engine is not None and not engine.foe_effect_allowed(self):return
         exp = self.actions_taken + 1 + int(self.action_in_progress) if through_next_action else None
@@ -120,6 +120,7 @@ class BattleUnit:
 
     def add_status(self, name: str, positive: bool, payload: Any = None, *, through_next_action: bool = False, end_turn: int | None = None, source: tuple[str,str] | None = None) -> None:
         engine=self.engine_ref() if self.engine_ref is not None else None
+        if not positive and self.title=='Ordinary Ace':return
         if not positive and engine is not None and not engine.foe_effect_allowed(self,source):return
         self.statuses[name] = Status(
             name=name, positive=positive, payload=payload,

@@ -11,7 +11,7 @@ from hiq.economy import week_key,local_date_key,week_key_for
 from hiq.battle.types import CombatContext
 
 
-def players():return team_specs('contest-test',1,[c.id for c in list({c.name:c for c in CHARACTERS}.values())[:6]])
+def players():return team_specs('contest-test',1,[c.id for c in list({c.name:c for c in CHARACTERS if c.event_pack!='c26'}.values())[:6]])
 
 
 class ContestEngineTests(unittest.TestCase):

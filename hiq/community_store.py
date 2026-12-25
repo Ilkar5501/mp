@@ -367,6 +367,7 @@ class CommunityStore(WarActivity):
                     max_donor=max_donor or card.merge_level==10
                 else:
                     item=await self.one(c,'SELECT * FROM inventory_items WHERE id=? AND owner_id=?',(iid,uid))
+                    if CHAR_BY_ID[base.character_id].name=='Christmas Quartet':raise ValueError('Merge a Quartet with another Quartet.')
                     if not item or item['kind']!='mergecopy' or item['stars']!=CHAR_BY_ID[base.character_id].rarity:
                         raise ValueError('Item materials must be owned Merge Copies matching Card 1’s star rating.')
                     level+=1;items.append(iid)

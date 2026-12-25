@@ -12,13 +12,16 @@ POSITIONS=('Front Left','Front Middle','Front Right','Back Left','Back Middle','
 
 
 def draft_capacity(pool):
-    names={CHAR_BY_ID[cid].name for cid in pool if not CHAR_BY_ID[cid].is_duo}
-    return max([len(names)]+[1+len(names-set(CHAR_BY_ID[cid].components)) for cid in pool if CHAR_BY_ID[cid].is_duo])
+    names={CHAR_BY_ID[cid].name for cid in pool if not CHAR_BY_ID[cid].components}
+    return max([len(names)]+[1+len(names-set(CHAR_BY_ID[cid].components)) for cid in pool if CHAR_BY_ID[cid].components])
 
 
 def make_draft(users,roster,rng=None):
     rng=rng or random.SystemRandom()
     if not 2<=len(users)<=7 or len({u['id'] for u in users})!=len(users):raise ValueError('Choose 2–7 distinct human players.')
+    if len(roster)<8*len(users):raise ValueError('The roster is too small for unique packs.')
+    # A blank Quartet has no skills and no donors in Sealed.
+    roster=[cid for cid in roster if CHAR_BY_ID[cid].name!='Christmas Quartet']
     if len(roster)<8*len(users):raise ValueError('The roster is too small for unique packs.')
     order=[u['id'] for u in users];rng.shuffle(order)
     pool=rng.sample(list(roster),8*len(users))
@@ -27,8 +30,8 @@ def make_draft(users,roster,rng=None):
     # remain eligible, but an unlucky draft can never make a legal team impossible.
     while len(pool)-draft_capacity(pool)>2:
         counts=Counter(CHAR_BY_ID[cid].name for cid in pool)
-        redundant=rng.choice([cid for cid in pool if counts[CHAR_BY_ID[cid].name]>1 or CHAR_BY_ID[cid].is_duo])
-        replacements=[cid for cid in roster if not CHAR_BY_ID[cid].is_duo and CHAR_BY_ID[cid].name not in counts]
+        redundant=rng.choice([cid for cid in pool if counts[CHAR_BY_ID[cid].name]>1 or CHAR_BY_ID[cid].components])
+        replacements=[cid for cid in roster if not CHAR_BY_ID[cid].components and CHAR_BY_ID[cid].name not in counts]
         if not replacements:raise ValueError('The roster cannot guarantee six distinct player names per draft.')
         pool[pool.index(redundant)]=rng.choice(replacements)
     rng.shuffle(pool)

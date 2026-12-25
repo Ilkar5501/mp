@@ -265,6 +265,7 @@ class Database:
                 await db.execute(f'ALTER TABLE users ADD COLUMN {name} {ddl}')
         cards = await self._columns(db, 'cards')
         if 'shiny_slots' not in cards:await db.execute("ALTER TABLE cards ADD COLUMN shiny_slots TEXT NOT NULL DEFAULT '[]'")
+        if 'inherited' not in cards:await db.execute("ALTER TABLE cards ADD COLUMN inherited TEXT NOT NULL DEFAULT '{}'")
         if 'art_slot' not in cards:await db.execute('ALTER TABLE cards ADD COLUMN art_slot INTEGER NOT NULL DEFAULT 0')
         had_boon = 'boon_stat' in cards
         had_bane = 'bane_stat' in cards
@@ -462,6 +463,7 @@ class Database:
             equipped_item_id=row['equipped_item_id'] if 'equipped_item_id' in row.keys() else None,
             equipment_key=row['equipment_key'] if 'equipment_key' in row.keys() else None,
             shiny_slots=tuple(json.loads(row['shiny_slots'])) if 'shiny_slots' in row.keys() else (),
+            inherited=json.loads(row['inherited']) if 'inherited' in row.keys() else {},
             art_slot=int(row['art_slot']) if 'art_slot' in row.keys() else 0,
         )
 

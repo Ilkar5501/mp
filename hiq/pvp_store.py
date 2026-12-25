@@ -188,7 +188,7 @@ class PvPStore(CommunityStore):
             plain=[];plain_names=set()
             for card in owned:
                 char=CHAR_BY_ID.get(card['character_id'])
-                if char and not char.is_duo and char.name not in plain_names:plain.append(card);plain_names.add(char.name)
+                if char and not char.components and char.name not in plain_names:plain.append(card);plain_names.add(char.name)
             if len(plain)>len(selected):selected=plain
         for size in formats:
             if len(selected)<size:continue

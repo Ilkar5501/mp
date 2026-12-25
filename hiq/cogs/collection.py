@@ -533,7 +533,7 @@ class CollectionCog(commands.Cog):
                     if card.owner_id != ctx.author.id or card.locked or card.character_id != first.character_id or card.instance_id == base:
                         await ctx.send('Materials must be distinct unlocked copies of Card 1’s exact variant.'); return
                     materials.append(card.instance_id)
-                elif any(it['id'] == token and it['kind'] == 'mergecopy' and it['stars'] == CHAR_BY_ID[first.character_id].rarity for it in items):
+                elif CHAR_BY_ID[first.character_id].name!='Christmas Quartet' and any(it['id'] == token and it['kind'] == 'mergecopy' and it['stars'] == CHAR_BY_ID[first.character_id].rarity for it in items):
                     materials.append(token)
                 else:
                     await ctx.send(f'Unknown or ineligible material: `{token}`.'); return

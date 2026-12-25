@@ -36,7 +36,7 @@ class MultiMergeView(SafeView):
             if q and q not in iid and q not in card.full_instance_id.casefold() and score<.54:continue
             out.append((iid,f'{char.name} — {char.title} +{card.merge_level}',f'{char.rarity_label} • {nature_text(card,compact=True).replace("**","")} • {iid}',score))
         out.sort(key=lambda r:(-r[3],r[1],r[0]))
-        if base:
+        if base and CHAR_BY_ID[base.character_id].name!='Christmas Quartet':
             stars=CHAR_BY_ID[base.character_id].rarity
             out += [(iid,f'Merge Copy — {stars}★',f'Universal +1 merge material • {iid}',1) for iid,it in self.items.items() if it['stars']==stars]
         return sorted(out,key=lambda row:(row[1].casefold(),row[0]))
@@ -58,6 +58,8 @@ class MultiMergeView(SafeView):
             if len(lines)>10:shown.append(f'… and {len(lines)-10} more materials. Remove materials to stay within +10.')
             e.add_field(name='Consumed materials',value='\n'.join(shown) or 'Choose from the dropdown.',inline=False)
             e.add_field(name='Preview',value=f'**+{self.level()}** • '+('Within +10 cap' if self.level()<=10 else 'Above +10: remove materials'),inline=False)
+            if CHAR_BY_ID[base.character_id].name=='Christmas Quartet':
+                e.add_field(name='Inherited skills',value='Only Card 1 keeps its skills. Skills on consumed Quartets are lost.',inline=False)
             if CHAR_BY_ID[base.character_id].is_duo:
                 e.add_field(name='Duo merge cost',value=f'{max(0,self.level()-base.merge_level)*100:,} coins. Unlocked shiny slots from all copies combine on Card 1.',inline=False)
             if self.max_transfer():

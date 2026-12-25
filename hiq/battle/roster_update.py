@@ -1,5 +1,6 @@
 """The Great Wall and Energy Saver combat effects."""
 from math import floor
+from .winter import owns
 
 WALL='Hirugami — The Great Wall'
 KUNIMI='Kunimi — Energy Saver'
@@ -16,7 +17,7 @@ class RosterUpdateEffects:
 
     def roster_turn_start(self,u):
         memory=self.expansion_memory[u.uid]
-        if u.char_id==KUNIMI and self.skill_enabled(u,'A'):
+        if owns(u,KUNIMI,'A') and self.skill_enabled(u,'A'):
             memory['reserve']=min(3,memory.get('reserve',0)+(2 if self.turn==1 else 1))
             self.log_target_effect(u,'A',[u],f'grants Reserve ({memory["reserve"]}/3)')
         if u.char_id==WALL:
@@ -42,14 +43,14 @@ class RosterUpdateEffects:
 
     def roster_combat_start(self,ctx):
         u=ctx.attacker
-        if u.char_id!=KUNIMI or not self.skill_enabled(u,'B'):return
+        if not owns(u,KUNIMI,'B') or not self.skill_enabled(u,'B'):return
         memory=self.expansion_memory[u.uid];reserve=memory.get('reserve',0)
         if reserve and (reserve>=3 or self.team_hp_pct(u)<=50):
             memory['reserve']=0;ctx.temp_flags['kunimi_full_power']=reserve
             self.log_target_effect(u,'B',[u],f'Full Power consumes {reserve} Reserve; Pow/Spd/Jmp+{reserve*3} during combat')
 
     def roster_mods(self,ctx,u,stats,mods):
-        if u.char_id==KUNIMI:
+        if owns(u,KUNIMI,'A'):
             if u is ctx.attacker and ctx.temp_flags.get('kunimi_full_power'):
                 for stat in ('pow','spd','jmp'):mods[stat]+=3*ctx.temp_flags['kunimi_full_power']
             elif self.skill_enabled(u,'A'):
@@ -82,7 +83,7 @@ class RosterUpdateEffects:
                     target.clear_debuffs();memory['wall_cleanses']=memory.get('wall_cleanses',0)+1
                     self.log_target_effect(source,'B',[target],'removes all debuffs after combat')
         unit=ctx.attacker
-        if unit.char_id==KUNIMI and self.skill_enabled(unit,'C') and ctx.temp_flags.get('kunimi_full_power'):
+        if owns(unit,KUNIMI,'C') and self.skill_enabled(unit,'C') and ctx.temp_flags.get('kunimi_full_power'):
             allies=[a for a in self.effect_recipients(unit) if a.character.school=='Aoba Johsai']
             if allies:
                 for ally in allies:

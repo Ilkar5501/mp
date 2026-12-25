@@ -21,6 +21,8 @@ from .youth import YouthEffects,YOUTH_TITLES
 from .semi import SemiEffects
 from .nisekyu import NisekyuEffects,SCHOOL,CHITOGE,TSUGUMI,KOSAKI,MARIKA
 from .effect_guards import ShieldEffects,effect_owner
+from ..christmas import ACE, TWINS, SANTA, GRINCH, QUARTET, resolve_card
+from .winter import WinterEffects, owns
 from .roster_update import RosterUpdateEffects,WALL,KUNIMI
 
 STATS = ('pow','qik','def','rec','spd','jmp')
@@ -42,11 +44,11 @@ def pct(hp: int, max_hp: int) -> float:
 
 
 def has(u: BattleUnit, name: str, title: str | None = None) -> bool:
-    if title is None and u.char_id==WALL:return False
+    if title is None and u.char_id in (WALL,ACE,SANTA,GRINCH):return False
     return u.name == name and (u.title == title if title is not None else u.title not in YOUTH_TITLES)
 
 
-class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffects, YouthEffects, SakusaEffects, AnchorEffects, ExpansionEffects, ProdigiousTalentEffects, EquipmentEffects):
+class BattleEngine(WinterEffects, NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffects, YouthEffects, SakusaEffects, AnchorEffects, ExpansionEffects, ProdigiousTalentEffects, EquipmentEffects):
     """Deterministic-enough 3v3 / 6v6 simulator for the current HiQ Battler rules.
 
     The spreadsheet remains the display/source-of-truth. Character-specific mechanics that cannot
@@ -79,6 +81,9 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         self.talent_previous_target = {}
         self.bonus_event = 0
         self.max_turns = int(GAME_CONFIG['battle']['max_turns'])
+        self.pressure=defaultdict(int)
+        self.responsibility=defaultdict(int)
+        self.ace_hit={}
         self.expansion_init()
 
     @classmethod
@@ -100,13 +105,13 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if size==6:
             chosen=[];names=set()
             while len(chosen)<6:
-                c=rng.choice([c for c in CHARACTERS if not c.is_duo])
+                c=rng.choice([c for c in CHARACTERS if not c.components])
                 if c.name not in names:chosen.append(c);names.add(c.name)
             ranking=sorted(chosen,key=lambda c:('tank' in (c.role_class or '').casefold(),
                 c.bst if 'tank' in (c.role_class or '').casefold() else c.stats['def']+c.stats['rec'],c.bst,c.id),reverse=True)
             fronts=ranking[:3];backs=[c for c in chosen if c not in fronts]
             return [(None,c,'front') for c in fronts]+[(None,c,'back') for c in backs]
-        pool = [c for c in CHARACTERS if not c.is_duo]
+        pool = [c for c in CHARACTERS if not c.components]
         chosen = []
         names = set()
         while len(chosen) < 3:
@@ -126,6 +131,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
     def _build_team(self, side, specs, owner_id, owner_name) -> BattleTeam:
         units: list[BattleUnit] = []
         for i,(card,char,lane) in enumerate(specs):
+            char=resolve_card(card,char)
             stats = permanent_stats(char, card.merge_level, card.boon_stat, card.bane_stat) if card else {k:int(char.stats.get(k,0)) for k in ('hp','pow','qik','def','rec','spd','jmp')}
             stats=add_base_equipment(stats,equipment_key(card))
             units.append(BattleUnit(
@@ -133,8 +139,11 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
                 original_lane=lane, base=stats, max_cd=max(0,int(char.ult_cd)+int(equipment_key(card)=="weighted_wristbands")), cd=max(0,int(char.ult_cd)+int(equipment_key(card)=="weighted_wristbands")),
             ))
         # Same-school synergy is permanent and applies to all listed stats, including HP.
+        schools={'Aoba Johsai','Nekoma','Fukurodani','Karasuno'}
         for u in units:
-            bonus = sum(1 for a in units if a is not u and a.character.school == u.character.school)
+            bonus=sum(1 for a in units if a is not u and (a.character.school==u.character.school
+                or (u.char_id==QUARTET and a.character.school in schools)
+                or (a.char_id==QUARTET and u.character.school in schools)))
             if u.character.school==SCHOOL and any(equipment_key(a.card)=='raku_s_locket' for a in units):bonus*=2
             if bonus:
                 for stat in ('hp','pow','qik','def','rec','spd','jmp'):
@@ -192,7 +201,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if ctx.save_triggered:return True
         if ctx.override_targeting:return False
         foe=ctx.original_actor
-        return ((has(unit,'Tsuki') and unit.lane=='front' and foe.offense_key=='pow') or
+        return ((owns(unit,'Tsuki — Tireless Taunter','A') and unit.lane=='front' and foe.offense_key=='pow') or
                 (has(unit,'Komi') and unit.lane=='back' and foe.offense_key=='qik') or
                 (has(unit,'Iwaizumi') and foe.offense_key=='qik'))
 
@@ -276,6 +285,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
     def _turn_start_owner(self, u: BattleUnit, *, forced=False):
         if forced:self._log(f'[{self.turn}] Repeating start-of-turn abilities for {self._unit_label(u)}.')
         self.begin_bonus_event()
+        self.winter_turn(u,forced)
         self.nisekyu_turn_start(u)
         self.roster_turn_start(u)
         self.talent_turn_start(u)
@@ -379,10 +389,11 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
                         f.visible_buffs.pop(stat, None)
             self.log_target_effect(u,'C',affected,'converts visible bonuses to penalties')
         # Kenma
-        if has(u,'Kenma'):
+        if owns(u,'Kenma — Max Level Gamer','B'):
             target=max(enemy.units,key=lambda x:x.noncombat_stat('jmp'))
             target.add_debuff('jmp',-7)
             self.log_target_effect(u,'B',[target],'Jmp−7 through next action')
+        if owns(u,'Kenma — Max Level Gamer','C'):
             for a in team.units:
                 if a.lane=='front': a.add_buff('pow',4,source=(u.uid,'C')); a.add_buff('qik',4,source=(u.uid,'C'))
             self.log_target_effect(u,'C',[a for a in team.units if a.lane=='front'],'Pow/Qik+4 through next action')
@@ -463,8 +474,8 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             self.log_target_effect(actor,'B',targets,'Spd/Jmp−5 through next action',phase='start of action')
         # Akaashi grants charge accel to debuffed allies at the start of their action.
         for a in self.team(actor).units:
-            if has(a,'Akaashi') and a is not actor and actor.visible_debuffs:
-                actor.add_status('AkaashiCharge',True,payload=[x.uid for x in self.team(actor).units if has(x,'Akaashi') and x is not actor])
+            if owns(a,'Akaashi — Architect of Calm','C') and a is not actor and actor.visible_debuffs:
+                actor.add_status('AkaashiCharge',True,payload=[x.uid for x in self.team(actor).units if owns(x,'Akaashi — Architect of Calm','C') and x is not actor])
                 actor.statuses['AkaashiCharge'].expires_after_action=actor.actions_taken+1
                 self.log_target_effect(a,'C',[actor],'grants Ultimate cooldown charge +1 when attacking this action',phase='start of action')
 
@@ -503,7 +514,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             modifier=10.0 if unit.lane=='front' else 0.0
             if actor is not None and has(actor,'Tenma Udai') and unit.lane=='front':
                 modifier += 10.0
-            if offense_key=='pow' and has(unit,'Tsuki') and unit.lane=='front':
+            if offense_key=='pow' and owns(unit,'Tsuki — Tireless Taunter','A') and unit.lane=='front':
                 modifier += 30.0
             if offense_key=='qik' and has(unit,'Komi') and unit.lane=='back':
                 modifier += 30.0
@@ -601,6 +612,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         out={}
         for s in STATS:
             out[s]=u.noncombat_stat(s, neutralize_bonus=(s in neutral_bonus), neutralize_penalty=(s in neutral_penalty))
+            if s not in neutral_bonus and 'Coal' in u.statuses:out[s]-=(u.visible_bonus(s)+1)//2
         # Kenma's Fatigue is an in-combat penalty that persists independently of visible debuffs.
         f=u.statuses.get('Fatigue')
         if f:
@@ -638,6 +650,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
     def _combat_mods(self,ctx,u,foe,us,fs,initiated):
         m=SpeedBonuses() if self.aran_signature(u) else defaultdict(int)
         team=self.team(u)
+        self.winter_mods(ctx,u,foe,us,fs,initiated,m)
         self.nisekyu_mods(ctx,u,m)
         self.roster_mods(ctx,u,us,m)
         if u.name=='Semi' and initiated and self.skill_enabled(u,'A'):m['qik']+=5;m['spd']+=5
@@ -673,8 +686,8 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if has(u,'Komi') and self.start_hp_pct(ctx,u)>=50: m['qik']+=5; m['rec']+=5
         if has(u,'Konoha') and not initiated: m['def']+=4; m['rec']+=4
         if has(u,'Konoha') and fs.get('spd',0)+5>=us.get('spd',0): m['jmp']+=7
-        if has(u,'Akaashi'):
-            if initiated: m['pow']+=6
+        if owns(u,'Akaashi — Architect of Calm','A') and initiated:m['pow']+=6
+        if owns(u,'Akaashi — Architect of Calm','B'):
             for s in ('pow','qik','spd','def','rec','jmp'):
                 m[s]+=2*abs(min(0,u.visible_penalty(s)))
         if has(u,'Atsumu'): m['spd']+=self.turn+1
@@ -697,7 +710,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             m['rec']+=3
             if not initiated: m['def']+=5; m['rec']+=5
             if not initiated and any(a is not u and (
-                (has(a,'Tsuki') and a.lane=='front' and foe.offense_key=='pow' and not has(foe,'Gao')) or
+                (owns(a,'Tsuki — Tireless Taunter','A') and a.lane=='front' and foe.offense_key=='pow' and not has(foe,'Gao')) or
                 (has(a,'Komi') and a.lane=='back' and foe.offense_key=='qik') or
                 (has(a,'Iwaizumi') and foe.offense_key=='qik')
             ) for a in team.units) and not (ctx.override_targeting or ctx.save_triggered or ctx.kyotani_intercept):
@@ -770,7 +783,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
                 if has(a,'Washio') and u.visible_debuffs: m['def']+=3
                 if has(a,'Komi') and u.visible_debuffs: m['rec']+=3
                 if has(a,'Konoha') and u.visible_debuffs: m['jmp']+=3
-                if has(a,'Akaashi'):
+                if owns(a,'Akaashi — Architect of Calm','B'):
                     for s in ('pow','qik','spd','def','rec','jmp'):
                         pen=abs(min(0,u.visible_penalty(s)))
                         m[s]+=2*pen
@@ -790,7 +803,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
                     if a.lane=='front' and self.support_target_lane(a,u)=='back': m['def']+=3; m['jmp']+=3
                     elif a.lane=='back' and self.support_target_lane(a,u)=='front': m['rec']+=3; m['spd']+=3
                 if any(m.get(stat,0)!=before.get(stat,0) for stat in STATS):
-                    ctx.temp_flags.setdefault('ally_stat_impacts',{}).setdefault(u.uid,set()).add((a.uid,'B' if has(a,'Akaashi') or has(a,'Reon') else 'C'))
+                    ctx.temp_flags.setdefault('ally_stat_impacts',{}).setdefault(u.uid,set()).add((a.uid,'B' if owns(a,'Akaashi — Architect of Calm','B') or has(a,'Reon') else 'C'))
                 if has(a,'Kai') and self.skill_enabled(a,'B') and self.received_targeting_redirect(ctx,u):
                     m['def']+=5; m['rec']+=5
                     ctx.temp_flags.setdefault('ally_stat_impacts',{}).setdefault(u.uid,set()).add((a.uid,'B'))
@@ -848,7 +861,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
 
     # ---------- permissions / followups ----------
     def can_counter(self, ctx, defender, attacker, stats=None):
-        if attacker is ctx.attacker and attacker.char_id==KUNIMI and ctx.temp_flags.get('kunimi_full_power')==3:return False
+        if attacker is ctx.attacker and ctx.temp_flags.get('kunimi_full_power')==3:return False
         if ctx.attacker is attacker and self.lev_signature(attacker):
             st=stats or self.combat_stats(ctx)
             if self.skill_spd(attacker,st[attacker.uid])>self.skill_spd(defender,st[defender.uid]):return False
@@ -864,7 +877,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if has(defender,'Lev') and attacker.offense_key=='qik' and defender.offense_key=='qik':
             st=stats or self.combat_stats(ctx)
             if self.skill_spd(defender,st[defender.uid])>self.skill_spd(attacker,st[attacker.uid]): return False
-        universal = self.nisekyu_counter(ctx,defender) or (defender.title=='Kings of the Playground' and self.skill_enabled(defender,'A')) or any(has(defender,n) for n in ('Hirugami','Kuroo','Yaku','Daichi','Yamagata'))
+        universal = (defender.char_id==GRINCH and ctx.temp_flags.get(('gifts',attacker.uid),0)>=3) or self.nisekyu_counter(ctx,defender) or (defender.title=='Kings of the Playground' and self.skill_enabled(defender,'A')) or any(has(defender,n) for n in ('Hirugami','Kuroo','Yaku','Daichi','Yamagata'))
         if has(defender,'Nishinoya'): universal=True
         if has(defender,'Tendo'):
             st=stats or self.combat_stats(ctx)
@@ -885,7 +898,8 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if has(u,'Hinata','Wings of Dawn') and self.allied(u,'Kageyama'): return True
         return False
 
-    def followup(self,ctx,u,foe,initiated):
+    def followup(self,ctx,u,foe,initiated,check_grant=False):
+        if u.char_id==ACE and not check_grant:return False
         st=self.combat_stats(ctx); us,fs=st[u.uid],st[foe.uid]
         guaranteed=has(u,'Kageyama','Prodigious Talent') and initiated and len(self.distinct_bonuses(ctx,u,st))>=4
         guaranteed=guaranteed or (u is ctx.attacker and bool(ctx.temp_flags.get('sakusa_followup:'+u.uid)))
@@ -893,6 +907,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         prevented=False
         if has(u,'Hinata','Wings of Dawn') and not self.allied(u,'Kageyama') and self.skill_spd(u,us)>=self.skill_spd(foe,fs)+5: guaranteed=True
         if has(u,'Nishinoya') and not initiated and self.skill_spd(u,us)>=self.skill_spd(foe,fs)+5: guaranteed=True
+        if u.char_id==TWINS and initiated and self.skill_spd(u,us)>self.skill_spd(foe,fs):guaranteed=True
         if has(u,'Osamu') and initiated and self.skill_spd(u,us)>self.skill_spd(foe,fs): guaranteed=True
         if has(u,'Bokuto') and initiated: guaranteed=True
         if has(u,'Akagi') and False: pass
@@ -911,6 +926,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             if has(a,'Kageyama','Crown of Precision') and a is not u and self.source_allowed(ctx,a) and self.team_hp_pct(u)<=75 and initiated and self.skill_spd(u,us)>=self.skill_spd(foe,fs)+3:
                 guaranteed=True
         # Shirabu high-HP lock
+        if check_grant:return guaranteed
         if (has(u,'Shirabu') or has(foe,'Shirabu')):
             shir= u if has(u,'Shirabu') else foe
             if self.start_hp_pct(ctx,shir)>=50: prevented=True
@@ -926,6 +942,9 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         return guaranteed and not prevented
 
     def desperation(self,ctx,u):
+        if u.char_id==TWINS and ctx.attacker is u:
+            stats=self.combat_stats(ctx)
+            if self.skill_spd(u,stats[u.uid])>self.skill_spd(ctx.defender,stats[ctx.defender.uid]):return True
         return (has(u,'Osamu') and self.start_hp_pct(ctx,u)<=75) or (ctx.attacker is u and ctx.defender.title=='Kings of the Playground' and self.skill_enabled(ctx.defender,'A'))
 
     def vantage(self,ctx,u,foe):
@@ -973,6 +992,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
     def offensive_ult_ready(self,u,foe,ctx):
         if u.char_id==MARIKA:return False
         if u.cd!=0 or 'UltimateDisabled' in u.statuses or self.ultimates_suppressed(ctx): return False
+        if owns(u,SANTA,'U') or (u.char_id==QUARTET and not (u.card and u.card.inherited and 'U' in u.card.inherited)):return False
         if u.title=='Young Emperor' or u.name=='Semi' or u.char_id==WALL:return False
         # Postcombat/save/defensive Ultimates do not trigger on own attack.
         if u.name in ('Echigo','Watari','Ezota','Himekawa','Akifumi'): return False
@@ -1001,19 +1021,21 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         st=self.combat_stats(ctx)
         # These accelerate the unit per combat hit while the condition is active.
         if has(u,'Hinata','Miracle Maker') and ctx.defender is u: delta+=1
+        if u.char_id==GRINCH and ctx.defender is u:delta+=1
         if has(u,'Kuroo') and ctx.defender is u: delta+=1
-        if has(u,'Tsuki') and self.start_hp_pct(ctx,u)>=50: delta+=1
+        if owns(u,'Tsuki — Tireless Taunter','B') and self.start_hp_pct(ctx,u)>=50: delta+=1
         if has(u,'Tenma Udai') and self.skill_spd(u,st[u.uid])>self.skill_spd(foe,st[foe.uid]): delta+=1
         # These explicitly accelerate only the unit's own attacks.
         if is_attacking:
             if has(u,'Lev') and self.skill_spd(u,st[u.uid])>self.skill_spd(foe,st[foe.uid]): delta+=1
+            if u.char_id==TWINS and u is ctx.attacker and self.skill_spd(u,st[u.uid])>self.skill_spd(foe,st[foe.uid]):delta+=1
             if has(u,'Atsumu') and self.skill_spd(u,st[u.uid])>self.skill_spd(foe,st[foe.uid]): delta+=1
             if has(u,'Kyotani') and st[u.uid]['pow']>st[foe.uid]['pow']: delta+=1
             if 'AkaashiCharge' in u.statuses: delta+=1
         # Guard-type effects from opponent / allies.
         if u.title=='King of the Lost Court' and ctx.defender is u and self.skill_enabled(u,'B'):delta+=1
         acceleration=delta-1
-        if has(foe,'Tsuki') and self.start_hp_pct(ctx,foe)>=50: delta-=1
+        if owns(foe,'Tsuki — Tireless Taunter','B') and self.start_hp_pct(ctx,foe)>=50: delta-=1
         if has(foe,'Konoha') and ctx.defender is foe: delta-=1
         if has(foe,'Iwaizumi') and ctx.defender is foe: delta-=1
         if self.external_skills_allowed(ctx):
@@ -1035,6 +1057,9 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         attacker.ult_triggered_this_combat = attacker.ult_triggered_this_combat
         defender.ult_triggered_this_combat = defender.ult_triggered_this_combat
 
+        present=attacker.statuses.pop('Present',None)
+        gift_damage=10 if present and attacker.cd==0 else 0
+        if present:attacker.cd=max(0,attacker.cd-1)
         # Unnan delays the initiating foe's first ready offensive Ultimate.
         if has(defender,'Unnan') and ctx.defender is defender and attacker.uid not in ctx.first_attack_by:
             st=self.combat_stats(ctx)
@@ -1051,13 +1076,21 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             if has(attacker,'Usuri') and off_trigger:
                 defender.barrier = 0
                 defender.add_status('Heal Block',False,through_next_action=True)
-                if defender is ctx.original_actor:
+                if defender is ctx.original_actor and 'Heal Block' in defender.statuses:
                     defender.statuses['Heal Block'].expires_after_action = defender.actions_taken + 2
             if has(attacker,'Daisho') and off_trigger and daisho_penalty: ctx.temp_flags[f'{attacker.uid}:daisho_followup']=True
         if self.defensive_ult_ready(defender,attacker,ctx):
             def_trigger=self.trigger_ultimate(defender,ctx,'defense')
 
-        stats=self.combat_stats(ctx,temp)
+        heist=off_trigger and attacker.char_id==GRINCH
+        if heist:
+            stolen=min(30,sum(mod.value for mod in defender.visible_buffs.values()))
+            ctx.temp_flags['heist',attacker.uid]=True
+            held=defender.visible_buffs
+            defender.visible_buffs={}
+            try:stats=self.combat_stats(ctx,temp)
+            finally:defender.visible_buffs=held
+        else:stats=self.combat_stats(ctx,temp)
         a=stats[attacker.uid]; d=stats[defender.uid]
         for source in self.wall_sources(ctx,defender,'B',d):
             ctx.temp_flags.setdefault('wall_attacked',{}).setdefault(source.uid,set()).add((defender.uid,attacker.uid))
@@ -1102,6 +1135,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if off_trigger:
             if attacker.name in ('Nozawa','Maruyama'): penetration=max(penetration,0.50)
             if has(attacker,'Hinata','Wings of Dawn'): penetration=max(penetration,0.30)
+            if attacker.char_id==TWINS:penetration=max(penetration,.30)
             if has(attacker,'Kuroo'): penetration=max(penetration,0.50)
             if has(attacker,'Sakusa'): penetration=max(penetration,0.50)
             if has(attacker,'Osamu'): penetration=max(penetration,0.70 if self.allied(attacker,'Atsumu') else 0.50)
@@ -1159,7 +1193,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         damage_mult=1.2 if self.gear(attacker,'block_breaker') and defender.character.position=='MB' else 1.0
         neutralize_percent_dr=(has(attacker,'Kiryu','Last Hope') and ctx.attacker is attacker and attacker.burden_stacks>=5)
         if off_trigger:
-            if attacker.char_id==KUNIMI:
+            if owns(attacker,KUNIMI,'U'):
                 damage_mult*=1.5
             if attacker.title=='King of the Lost Court':damage_mult*=2.5
             if has(attacker,'Shibayama'): damage_mult*=1.5
@@ -1184,7 +1218,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             if has(attacker,'Futakuchi'): bonus+=15+(10 if defender.visible_debuffs else 0)
             if has(attacker,'Goshiki'):
                 ep=self.enemy_hp_pct(attacker); bonus+=30 if ep<=50 else 20 if ep<=75 else 10
-            if has(attacker,'Reon') or has(attacker,'Kenma'): bonus+=floori(a['rec']*0.50)
+            if has(attacker,'Reon') or owns(attacker,'Kenma — Max Level Gamer','U'): bonus+=floori(a['rec']*0.50)
             if has(attacker,'Teradomari'):
                 attack_power_before_def=floori(attack_stat*1.30); raw=max(0,attack_power_before_def-effective_def)
             if has(attacker,'Gao'): bonus+=floori(a['def']*0.80)
@@ -1199,10 +1233,26 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if off_trigger and attacker.char_id==CHITOGE:damage_mult*=1.5
         if off_trigger and attacker.char_id==TSUGUMI:bonus+=floori(a['spd']*.40)
         neutralize_percent_dr=neutralize_percent_dr or self.nisekyu_promise(ctx,attacker)
+        bonus+=gift_damage
+        if heist:bonus+=15+stolen
+        if attacker.char_id==ACE:
+            if self.ace_hit.get(attacker.uid)!=self.turn:
+                bonus+=a['jmp']//5
+                self.ace_hit[attacker.uid]=self.turn
+            if off_trigger:damage_mult*=2
+        if attacker.char_id==TWINS and off_trigger:
+            bonus+=floori(.4*a['spd'])
+            neutralize_percent_dr=True
+        if attacker is ctx.attacker and not followup and not hit_index and any(
+            owns(u,SANTA,'B') and self.skill_enabled(u,'B') and self.source_allowed(ctx,u) for u in self.team(attacker).units):
+            multi=self.attacks_twice(ctx,attacker) or self.followup(ctx,attacker,defender,True)
+            damage_mult*=1.20 if multi else 1.35
         potential_damage=floori((attack_power_before_def+bonus)*damage_mult)
         damage=floori((raw+bonus)*damage_mult)
-        if off_trigger and attacker is ctx.attacker and attacker.char_id==KUNIMI and ctx.temp_flags.get('kunimi_full_power'):damage+=10
+        if off_trigger and attacker is ctx.attacker and owns(attacker,KUNIMI,'U') and ctx.temp_flags.get('kunimi_full_power'):damage+=10
 
+        pre_reduction=damage
+        opening=ctx.temp_flags.get('open_net',0) if attacker is ctx.attacker else 0
         # Percentage damage reduction.
         drs=[];wall_dr_index=None
         if has(defender,'Hinata','Miracle Maker') and self.skill_spd(defender,d)>self.skill_spd(attacker,a):
@@ -1237,7 +1287,8 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if receiving and followup:drs.append(.30)
         if 'Inspiration' in attacker.statuses:
             drs=[dr if ultimate_start<=index<ultimate_end else dr*.5 for index,dr in enumerate(drs)]
-        if 'Perfect Window' in attacker.statuses:
+        if opening>=4:drs=[dr if ultimate_start<=index<ultimate_end else dr*.5 for index,dr in enumerate(drs)]
+        if 'Perfect Window' in attacker.statuses or (attacker.char_id==ACE and off_trigger):
             drs=drs[ultimate_start:ultimate_end]
             if wall_dr_index is not None:wall_dr_index-=ultimate_start
         if neutralize_percent_dr: drs=[]
@@ -1256,7 +1307,11 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         if has(defender,'Koganegawa') and ctx.defender is defender and d['jmp']>a['jmp']:
             flat+=floori(d['def']*0.10)
         flat+=self.roster_flat_reduction(ctx,defender,d,flat)
+        remaining=50 if attacker.char_id==TWINS else 100-20*self.responsibility[attacker.uid] if attacker.char_id==ACE else 100
+        flat=flat*remaining*(100-15*opening)//10000
         damage=max(0,damage-flat)
+        if attacker is ctx.attacker:
+            ctx.temp_flags['blocked']=ctx.temp_flags.get('blocked',0)+pre_reduction-damage
         if def_trigger and has(defender,'Yamagata'): damage=1
 
         # Barrier is tied to the targeted/defending unit but protects team HP.
@@ -1272,10 +1327,10 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
 
         # Post-damage Ultimate healing/effects.
         if off_trigger:
-            if has(attacker,'Shirabu') or has(attacker,'Tsuki'): self.heal_team(attacker,floori(damage*0.50))
+            if has(attacker,'Shirabu') or owns(attacker,'Tsuki — Tireless Taunter','U'): self.heal_team(attacker,floori(damage*0.50))
             if has(attacker,'Kuroo'): self.heal_team(attacker,floori(damage*0.50))
             if has(attacker,'Sakusa'): self.heal_team(attacker,floori(damage*0.50))
-            if has(attacker,'Akaashi'): self.heal_team(attacker,floori(damage*0.30))
+            if owns(attacker,'Akaashi — Architect of Calm','U'): self.heal_team(attacker,floori(damage*0.30))
             if has(attacker,'Kai'): self.heal_team(attacker,floori(damage*0.30))
             if has(attacker,'Daichi'): self.heal_team(attacker,floori(damage*0.50))
             if has(attacker,'Kanoka'): self.heal_team(attacker,floori(damage*0.60))
@@ -1405,6 +1460,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
 
     # ---------- combat sequence ----------
     def attack_action(self,ctx,attacker,defender,followup=False):
+        if followup and attacker.char_id==TWINS:attacker.cd=max(0,attacker.cd-1)
         hits=2 if self.attacks_twice(ctx,attacker) else 1
         for i in range(hits):
             if self.team(defender).hp<=0: break
@@ -1419,6 +1475,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         initiations[self.turn]=initiations.get(self.turn,0)+1
         ctx.temp_flags['start_hp_pct']={'A':pct(self.team_a.hp,self.team_a.max_hp),'B':pct(self.team_b.hp,self.team_b.max_hp)}
         for u in (a,d): u.ult_triggered_this_combat=False; u.attacks_this_combat=0
+        self.winter_start(ctx)
         self.nisekyu_combat_start(ctx)
         self.semi_precombat(ctx)
         if not self.team(a).living() or not self.team(d).living():return
@@ -1500,7 +1557,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
             enemy_team=self.enemy_team(foe)
             for k in enemy_team.units:
                 self.effect_source=k
-                if has(k,'Kenma') and self.skill_enabled(k,'A'):
+                if owns(k,'Kenma — Max Level Gamer','A') and self.skill_enabled(k,'A'):
                     st=foe.statuses.get('Fatigue'); n=(int(st.payload or 0)+1) if st else 1
                     # The PvP command caps stacks; other battle modes remain uncapped.
                     if self.mode == 'pvp':n=min(n,8)
@@ -1509,7 +1566,7 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
         for x in (a,d):
             self.effect_source=x
             if has(x,'Aran') and x.ult_triggered_this_combat: x.cd=max(0,x.cd-2)
-            if has(x,'Tsuki'):
+            if owns(x,'Tsuki — Tireless Taunter','C'):
                 target=d if x is a else a
                 for foe in self.enemy_team(x).units:
                     if foe is target or foe.lane=='front':self.inflict_cooldown(x,foe)
@@ -1608,13 +1665,14 @@ class BattleEngine(NisekyuEffects, RosterUpdateEffects, ShieldEffects, SemiEffec
                     self.extra_action_used.add(key)
                     hp=min(ally.character.stats['hp'] for ally in allies)
                     ctx.temp_flags['akifumi_action']=self.rng.choice([ally for ally in allies if ally.character.stats['hp']==hp])
-            elif initiated and x.name in ('Bokuto','Fukunaga','Himekawa'):
+            elif initiated and (has(x,'Bokuto') or x.name in ('Fukunaga','Himekawa')):
                 key=(self.turn,x.uid)
                 if key not in self.extra_action_used and self.trigger_ultimate(x,ctx,'post'):
                     self.extra_action_used.add(key); extra=True
         # Tanaka postcombat primer
         if has(a,'Tanaka') and a.cd==a.max_cd:a.cd=max(0,a.cd-1)
         if has(d,'Tanaka') and d.cd==d.max_cd:d.cd=max(0,d.cd-1)
+        self.winter_after(ctx)
         self._new_unit_after_combat(ctx)
         return extra
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from math import floor
 
 BASE_MODS={
+ 'santas_hat':dict.fromkeys(('hp','pow','qik','def','rec','spd','jmp'),2),
  'open_guard':{'def':7,'rec':7},
  'protein_packed_meal':{'pow':1,'qik':1},'carb_loaded_meal':{'def':2},
  'electrolyte_rich_meal':{'rec':2},'light_lean_meal':{'spd':1},'high_energy_meal':{'jmp':1},

@@ -132,7 +132,8 @@ class EquipmentView(SafeView):
             back.callback=go_back;self.add_item(back)
         from ..character_notes import add_learn_more
         from ..data import CHAR_BY_ID
-        add_learn_more(self,CHAR_BY_ID[self.card.character_id])
+        from ..christmas import resolve_card
+        add_learn_more(self,resolve_card(self.card,CHAR_BY_ID[self.card.character_id]))
         from .youth_menus import add_art_buttons
         if not self.key:add_art_buttons(self,self.bot,self.uid,self.card)
 
@@ -162,6 +163,10 @@ async def craft_command(bot,ctx,query=''):
     if exact:items=exact
     if len(items)==1:
         item=items[0]
+        if item['key']=='santas_hat':
+            from ..christmas import craft
+            try:return await ctx.send(await craft(store,ctx.author.id,str(ctx.author),'hat'))
+            except ValueError as exc:return await ctx.send(str(exc))
         try:iid=await store.craft(ctx.author.id,str(ctx.author),item['key'])
         except ValueError as exc:await ctx.send(str(exc));return
         cost=(f'{item["shard_cost"]} signature shards + {item["character_shards"]} character shards + {item["coin_cost"]} coins' if item.get('signature') else f'{item["shard_cost"]} item shards')
@@ -271,6 +276,8 @@ class RaidCog(commands.Cog):
         currency=st.get('currency',{})
         if st.get('reward_version')==3 and st.get('rewards'):
             text='\n'.join(f'**+{r["amount"]} {"clan coins" if r["kind"]=="clancoins" else "coins"}**' if r['kind'] in ('coins','clancoins') else f'**+{r.get("amount",1)} {item_label(r)}**' for r in st['rewards'])
+        if st['theme']=='c26':
+            text='\n'.join(f"**+{n} {name}**"+(" (includes +1 from Santa’s Hat)" if name==st.get('hat_bonus') else '') for name,n in st.get('materials',{}).items()) or 'No Christmas materials dropped.'
         e.add_field(name='Raid rewards',value=text if st.get('reward_version',0)>=2 else f'**+{currency.get("coins",0)} coins • +{currency.get("clan_coins",0)} clan coins**\n'+text,inline=False)
         e.set_footer(text=f'Raid ID {row["id"]} • ;raidresume {row["id"]} shows this result without awarding again.')
         file=discord.File(await render_battle_summary(result,a,b,st['username'],cpu),filename='raid.png');e.set_image(url='attachment://raid.png')
@@ -301,6 +308,9 @@ class RaidCog(commands.Cog):
     @commands.hybrid_command(name='raid',description='Start a fully specified raid immediately, or open the selection menu.')
     async def raid(self,ctx,theme:str='',format:str='',difficulty:str='',slot:str|None=None):
         if not ctx.guild:await ctx.send('Start raids in a server channel.');return
+        if theme.lower()=='c26':
+            from .christmas_ui import raid
+            return await raid(self,ctx,format,difficulty,slot)
         # Defaults can prefill a menu, but never authorize an automatic start.
         supplied_all=bool(theme and format and difficulty and slot is not None)
         if theme.casefold() in ('3','3v3','6','6v6'):
@@ -356,7 +366,7 @@ class RaidCog(commands.Cog):
             if sep and prefix in aliases:current=aliases[prefix];token=value
             queries[current]=(queries.get(current,'')+' '+token).strip()
         name_matches={it['key'] for it in find_items(queries.get('name',''),include_signatures=True)}
-        matches=sorted([it for it in ITEMS+SIGNATURE_ITEMS if it['key'] in name_matches and (not queries.get('text') or queries['text'].casefold() in it['effect'].casefold())],key=lambda it:(bool(it.get('signature')),it['name'].casefold()))
+        matches=sorted([it for it in ITEMS+SIGNATURE_ITEMS+[ITEM_BY_KEY["santas_hat"]] if it['key'] in name_matches and (not queries.get('text') or queries['text'].casefold() in it['effect'].casefold())],key=lambda it:(bool(it.get('signature')),it['name'].casefold()))
         from .item_browser import ItemBrowser
         view=ItemBrowser(self.bot,ctx.author.id,matches,await self.store.shard_progress(ctx.author.id))
         await ctx.send(embed=view.embed(),view=view)
@@ -380,7 +390,7 @@ class RaidCog(commands.Cog):
             except ValueError as exc:await ctx.send(str(exc));return
             await ctx.send(f'Recycled **{result["count"]} unequipped equipment items** • +{result["clan_coins"]} Clan Dollars.')
             return
-        matches=find_items(item_name)
+        matches=find_items(item_name,include_signatures=True)
         if len(matches)!=1:await ctx.send('Use a more specific item name.');return
         try:result=await self.store.recycle_equipment(ctx.author.id,key=matches[0]['key'])
         except ValueError as exc:await ctx.send(str(exc));return

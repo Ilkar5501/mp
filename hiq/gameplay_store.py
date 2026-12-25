@@ -31,8 +31,10 @@ class GameplayStore(CommunityStore):
                 if not row:raise ValueError('Both ingredients must be cards you own.')
                 if row['locked'] or row['equipped_item_id']:raise ValueError('Unlock and unequip both ingredients before fusion.')
                 rows.append(row)
-            expected={'Oikawa — Young Emperor','Kageyama — King of the Lost Court'}
-            if {r['character_id'] for r in rows}!=expected or rows[0]['merge_level']!=rows[1]['merge_level']:raise ValueError('Use Young Emperor and King of the Lost Court at the same merge level.')
+            from .christmas import FUSIONS
+            pair={r['character_id'] for r in rows}
+            result=next((target for first,(second,target) in FUSIONS.items() if pair=={first,second}),None)
+            if not result or rows[0]['merge_level']!=rows[1]['merge_level']:raise ValueError('Use matching Duo ingredients at the same merge level.')
             for row in rows:
                 await self._require_unused(c,uid,row['instance_id'])
             level=rows[0]['merge_level']
@@ -45,7 +47,7 @@ class GameplayStore(CommunityStore):
             await c.execute('UPDATE users SET coins=coins-? WHERE discord_id=?',(coins,uid))
             await c.execute('UPDATE event_wallets SET af1_marks=af1_marks-? WHERE owner_id=?',(marks,uid))
             for row in rows:await c.execute('DELETE FROM cards WHERE instance_id=?',(row['instance_id'],))
-            card=await self._issue_card(c,uid,rows[0]['original_owner_name'],CHAR_BY_ID['Oikawa & Kageyama — Kings of the Playground'])
+            card=await self._issue_card(c,uid,rows[0]['original_owner_name'],CHAR_BY_ID[result])
             await c.execute('UPDATE cards SET merge_level=? WHERE instance_id=?',(level,card.instance_id))
             return self.db._card(await self.one(c,'SELECT * FROM cards WHERE instance_id=?',(card.instance_id,)))
 

@@ -71,6 +71,7 @@ class CardInstance:
     equipment_key: str | None = None
     shiny_slots: tuple[int,...] = ()
     art_slot: int = 0
+    inherited: dict | None = None
 
 
 @dataclass(slots=True)

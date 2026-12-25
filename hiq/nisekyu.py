@@ -35,7 +35,7 @@ async def active(c,moment=None):
 
 async def shard_characters(c):
     available=await active(c)
-    return [ch for ch in CHARACTERS if not ch.is_duo and (not ch.event_pack or available)]
+    return [ch for ch in CHARACTERS if not ch.is_duo and (not ch.event_pack or (available and ch.event_pack=='nisekyu'))]
 
 def pull_nisekyu(rng=None):
     rng=rng or random.Random()

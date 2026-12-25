@@ -133,6 +133,8 @@ class WeeklyPacksTests(unittest.IsolatedAsyncioTestCase):
         from hiq.cogs.pvp import PvPCog
         await self.seed(5)
         cog=object.__new__(PvPCog);cog.store=self.store;cog.jobs={};cog.recoveries=set()
+        from hiq.ttb_store import PvPTTBStore
+        cog.ttb_store=PvPTTBStore(self.db)
         with patch('hiq.pvp_store.calendar',return_value=(cycle_for('2026-11-16')[0],'2026-11-16')):
             await PvPCog.maintenance.coro(cog)
         self.assertEqual(await self.packs(1),[1,2,3,4,5])

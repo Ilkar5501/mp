@@ -70,11 +70,38 @@ class GameplayCog(commands.Cog):
             until,reusable=await self.store.use_shield(ctx.author.id,item_id)
             await ctx.send(f'PvP Shield activated until <t:{int(until)}:F>. You cannot initiate or be selected for PvP while protected. Your next shield is available <t:{int(reusable)}:F>.')
         except ValueError as error:await ctx.send(str(error))
-    @commands.hybrid_command(name='fuse',description='Fuse matching Young Emperor and King of the Lost Court cards into their Duo.')
+    @commands.hybrid_command(name='c26',description='Christmas material balances, crafting and 2-for-1 exchange.')
+    async def c26(self,ctx,action:str='',source:str='',target:str='',quantity:int=1):
+        from .christmas_ui import workshop
+        try:await workshop(self.store,ctx,action,source,target,quantity)
+        except ValueError as exc:await ctx.send(str(exc))
+
+    @commands.hybrid_command(name='inherit',description='Choose a donor skill for your Christmas Quartet.')
+    async def inherit(self,ctx,quartet:str='',donor:str=''):
+        from .christmas_ui import Inheritance
+        from ..christmas import QUARTET,CHAR_BY_ID
+        cards={key:c for c in await self.bot.db.get_cards(ctx.author.id) for key in (c.instance_id,c.full_instance_id)}
+        if not donor and (not quartet or quartet in cards and cards[quartet].character_id==QUARTET):
+            from .christmas_ui import CardPicker
+            owned=[c for key,c in cards.items() if key==c.instance_id]
+            bases=[c for c in owned if c.character_id==QUARTET]
+            donors=[c for c in owned if not c.locked and not c.equipped_item_id and CHAR_BY_ID[c.character_id].name in CHAR_BY_ID[QUARTET].components]
+            if not bases or not donors:return await ctx.send('You need a Quartet and an unlocked, unequipped Kunimi, Kenma, Akaashi or Tsuki.')
+            return await ctx.send('Choose a Quartet and a donor. Confirming consumes the donor.',view=CardPicker(self.store,ctx.author.id,bases+donors,cards.get(quartet)))
+        if quartet not in cards or cards[quartet].character_id!=QUARTET or donor not in cards or CHAR_BY_ID[cards[donor].character_id].name not in CHAR_BY_ID[QUARTET].components:
+            return await ctx.send('Use `;inherit QuartetID DonorID` with Kunimi, Kenma, Akaashi or Tsuki. The donor is consumed on confirmation.')
+        await ctx.send('Choose the skill to transfer. S accepts any non-Ultimate skill.',view=Inheritance(self.store,ctx.author.id,quartet,donor,CHAR_BY_ID[cards[donor].character_id]))
+
+    @commands.hybrid_command(name='fuse',description='Fuse Oikawa and Kageyama or Atsumu and Osamu at matching merges.')
     async def fuse(self,ctx):
         from .youth_menus import FuseView
-        cards=[c for c in await self.bot.db.get_cards(ctx.author.id) if c.character_id in ('Oikawa — Young Emperor','Kageyama — King of the Lost Court') and not c.locked and not c.equipped_item_id]
-        if not any(c.character_id=='Oikawa — Young Emperor' for c in cards):await ctx.send('You need an unlocked, unequipped Young Emperor and King of the Lost Court at the same merge level. Earn AF1 Marks through ;af1, up to 25 per day.');return
+        from ..christmas import FUSIONS
+        pool=[c for c in await self.bot.db.get_cards(ctx.author.id) if not c.locked and not c.equipped_item_id]
+        pairs={(c.character_id,c.merge_level) for c in pool}
+        partners={pair[0] for pair in FUSIONS.values()}
+        cards=[c for c in pool if c.character_id in partners or (c.character_id in FUSIONS and (FUSIONS[c.character_id][0],c.merge_level) in pairs)]
+        if not any(c.character_id in FUSIONS for c in cards):
+            return await ctx.send('Use Young Emperor + King of the Lost Court or Arrogant Genius + Twin Shadow. Match merges, unlock and unequip both cards.')
         await ctx.send('Choose both ingredients. The Duo keeps their merge level. Cost: 100 coins + 25 AF1 Marks × max(1, merge level). Cards assigned to teams or active activities must be removed first.',view=FuseView(self.store,ctx.author.id,cards))
     @commands.hybrid_command(name='buy',description='Buy a PvP Shield or Shiny Stone with coins.')
     async def buy(self,ctx,item:str,quantity:int=1):

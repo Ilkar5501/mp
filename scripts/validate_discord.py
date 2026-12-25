@@ -22,7 +22,7 @@ async def main():
                 assert name in app.bot.all_commands,name
             for alias,canonical in {'pvpttb':'pvptt','ttbboosts':'ttboosts','ttboard':'pvpttboard','ttbboard':'pvpttboard','pvpttbboard':'pvpttboard'}.items():
                 assert app.bot.get_command(alias) is app.bot.get_command(canonical) and app.bot.get_command(canonical) is not None,(alias,canonical)
-            assert {'pvptt','ttboosts','pvpttboard'} <= {command.name for command in app.bot.tree.get_commands()}
+            assert {'pvptt','ttboosts','pvpttboard','inherit','c26','raid','fuse'} <= {command.name for command in app.bot.tree.get_commands()}
             assert app.bot.get_command('pack nisekyu') is not None
             assert {'nisekyu','base','position','school'} <= {command.name for command in app.bot.tree.get_command('pack').commands}
             store=SealedStore(app.bot.db)
