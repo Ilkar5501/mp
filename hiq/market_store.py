@@ -91,7 +91,7 @@ class MarketStore(CommunityStore):
         if kind=='school':
             from .abbreviations import school_name
             reference=school_name(reference)
-            reference=next((s for s in {char.school for char in CHARACTERS} if s.casefold()==reference.casefold()),None)
+            reference=next((s for s in {school for char in CHARACTERS for school in char.schools} if s.casefold()==reference.casefold()),None)
             if not reference:raise ValueError('Choose an existing character’s school.')
             row=await self.one(conn,'SELECT quantity FROM shards WHERE owner_id=? AND school=?',(uid,reference))
             if not row or row['quantity']<quantity:raise ValueError('You do not have enough matching school shards.')

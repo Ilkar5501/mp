@@ -256,7 +256,7 @@ class ContestEngine(BattleEngine):
 
     def expansion_bond_penalty(self,ctx,unit):
         if self.rules_version!=1 and ctx and unit.side=='A':
-            bond=any(a is not unit and a.character.school==unit.character.school for a in self.team(unit).units)
+            bond=any(a is not unit and a.character.shares_school(unit.character) for a in self.team(unit).units)
             return int(bond and any(a.name=='Nozawa' and self.source_allowed(ctx,a) for a in self.supports))
         return super().expansion_bond_penalty(ctx,unit)
 

@@ -9,7 +9,7 @@ SIGNATURE_ITEMS=json.loads((DATA_DIR/'signature_items.json').read_text(encoding=
 ITEM_BY_KEY={i['key']:i for i in ITEMS+SIGNATURE_ITEMS}
 HAT=dict(key='santas_hat',name="Santa’s Hat",eligible="Christmas ’26",signature=True,
          eligible_character_ids=['Kuroo — The Grinch','Akaashi — Silent Night','Christmas Quartet — A Very Silent Night'],
-         effect="Grants all base stats +2. Adds 1 to one random successful Christmas material drop per raid. Does not stack.",
+         effect="Grants all base stats +2. Each participating wearer adds 1 to a random Christmas material that dropped. Hats stack and can boost the same material.",
          shard_cost=40,recycle_value=100,theme='c26',aliases=['Santa Hat','Santas Hat'])
 ITEM_BY_KEY[HAT['key']]=HAT
 THEMES=('tactics','offense','defense','tempo','recovery')

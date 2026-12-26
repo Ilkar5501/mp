@@ -36,6 +36,15 @@ class CharacterDef:
     event_pack: str = ''
 
     @property
+    def schools(self) -> tuple[str, ...]:
+        return tuple(self.school.split(' / '))
+
+    def shares_school(self, other: CharacterDef) -> bool:
+        if self.school == other.school:
+            return True
+        return not set(self.schools).isdisjoint(other.schools)
+
+    @property
     def offense_key(self) -> str:
         return 'pow' if self.stats.get('pow', 0) > 0 else 'qik'
 

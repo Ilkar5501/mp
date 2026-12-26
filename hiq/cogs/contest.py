@@ -87,7 +87,7 @@ class ContestCog(commands.Cog):
         from ..contest_render import render_contest
         index,_=await self.store.rotation();specs=preset_specs(index);feature=specs[0][1]
         supports="\n".join(f"**{char.name} — {char.title}** • {char.school} • "+" / ".join(slot+": "+char.abilities[slot].name for slot in support_slots(char))+(f'\n{support_note(index,char)}' if support_note(index,char) else '') for _,char,_ in specs[1:])
-        bond=sum(char.school==feature.school for _,char,_ in specs[1:])
+        bond=sum(char.shares_school(feature) for _,char,_ in specs[1:])
         embed=discord.Embed(title=f'Clan Contest — {PRESETS[index][0]}',description=f'**{feature.name} — {feature.title}** • {feature.school}\n+10 • Neutral • No equipment • {specs[0][2].title()} line • School Bond +{bond}\n\nBring a complete 6v6 team and deal as much damage as you can in 20 turns. The featured unit refills its HP bars; your team can be defeated. Only the featured unit fights.\n\n**Supports**\n{supports}\n\nThe best score from your retries counts each day. First participation pays **200 Clan Dollars**, once daily, with no rollover.\n\nUse `;clancontest <team slot>` to play, `;contestboard` for rankings.',color=PURPLE)
         file=discord.File(await render_contest(specs),filename='contest.png');embed.set_image(url='attachment://contest.png')
         return embed,file

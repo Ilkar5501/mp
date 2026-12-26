@@ -137,7 +137,7 @@ class EquipmentEffects:
                 penalty=min(5,len(self.distinct_bonuses(ctx,u,st)))
             finally:ctx.temp_flags['counting_item_bonuses']=False
             for stat in ('pow','qik','spd','jmp'):mods[stat]-=penalty
-        if key.startswith('recruit_s_') and not any(a is not u and a.character.school==u.character.school for a in self.team(u).units):
+        if key.startswith('recruit_s_') and not any(a is not u and a.character.shares_school(u.character) for a in self.team(u).units):
             bonuses={'recruit_s_compression_sleeve':{'pow':4,'qik':4},'recruit_s_finger_tape':{'def':3,'rec':3},'recruit_s_shoes':{'spd':4},'recruit_s_knee_pads':{'jmp':4}}
             for stat,n in bonuses.get(key,{}).items():mods[stat]+=n
         if not initiated and ((key=='athletic_tape' and u.lane==foe.lane=='front') or (key=='padded_arm_sleeves' and u.lane==foe.lane=='back')):
@@ -152,7 +152,7 @@ class EquipmentEffects:
         return max(0,1+accel-guard)
 
     def equipment_adaptive(self,u):
-        return self.gear(u,'synchronized_attack') and any(a is not u and a.character.school==u.character.school for a in self.team(u).units)
+        return self.gear(u,'synchronized_attack') and any(a is not u and a.character.shares_school(u.character) for a in self.team(u).units)
 
     def equipment_ultimate(self,u):
         if self.takeru_signature(u):

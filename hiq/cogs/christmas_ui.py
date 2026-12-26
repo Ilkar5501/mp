@@ -59,7 +59,7 @@ async def raid(cog,ctx,fmt,difficulty,slot):
     teams=[t for t in await cog.bot.db.list_saved_teams(ctx.author.id) if t.complete]
     if not teams:return await ctx.send('Save a complete 3v3 or 6v6 team first.')
     e=discord.Embed(title='Christmas ’26',color=0x186453,description=(
-        'Each material rolls separately. No daily limit. Santa’s Hat adds 1 to one successful drop.\n\n'
+        'Each material rolls separately. No daily limit. Each Santa’s Hat in your lineup adds 1 to a random material that dropped. Hats stack.\n\n'
         '**Easy +0** • 25% each, 1–2 • Silent Night (plus Kuroo in 6v6)\n'
         '**Medium +5** • 50% each, 1–2 • Quartet with three skills\n'
         '**Hard +10** • 50% each, 1–3 • Full Quartet, equipment and natures\n\n'

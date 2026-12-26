@@ -277,7 +277,8 @@ class RaidCog(commands.Cog):
         if st.get('reward_version')==3 and st.get('rewards'):
             text='\n'.join(f'**+{r["amount"]} {"clan coins" if r["kind"]=="clancoins" else "coins"}**' if r['kind'] in ('coins','clancoins') else f'**+{r.get("amount",1)} {item_label(r)}**' for r in st['rewards'])
         if st['theme']=='c26':
-            text='\n'.join(f"**+{n} {name}**"+(" (includes +1 from Santa’s Hat)" if name==st.get('hat_bonus') else '') for name,n in st.get('materials',{}).items()) or 'No Christmas materials dropped.'
+            bonuses=st.get('hat_bonuses',{st.get('hat_bonus'):1})
+            text='\n'.join(f"**+{n} {name}**"+(f" (Santa’s Hat +{bonuses[name]})" if name in bonuses else '') for name,n in st.get('materials',{}).items()) or 'No Christmas materials dropped.'
         e.add_field(name='Raid rewards',value=text if st.get('reward_version',0)>=2 else f'**+{currency.get("coins",0)} coins • +{currency.get("clan_coins",0)} clan coins**\n'+text,inline=False)
         e.set_footer(text=f'Raid ID {row["id"]} • ;raidresume {row["id"]} shows this result without awarding again.')
         file=discord.File(await render_battle_summary(result,a,b,st['username'],cpu),filename='raid.png');e.set_image(url='attachment://raid.png')

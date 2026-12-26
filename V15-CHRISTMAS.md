@@ -1,4 +1,4 @@
-# Match Point v15.0.0
+# Match Point v15.0.1
 
 ## Install on Wispbyte
 
@@ -23,7 +23,7 @@ Use `;raid c26` for team and difficulty selection or `;raid c26 6v6 hard 1` to e
 | Medium | +5 | 50% | 1–2 |
 | Hard | +10 | 50% | 1–3 |
 
-Each material rolls separately. A clear can give zero to four different materials. Santa’s Hat adds one to a single randomly selected successful drop. Hats do not stack. The wearer must participate in the raid. The hat also grants +2 to all base stats on Christmas cards. Recycles for 100 Clan Dollars.
+Each material rolls separately. A clear can give zero to four different materials. Each Santa’s Hat adds one to a random successful drop. Hats stack and may boost the same material. The wearer must participate in the raid. The hat also grants +2 to all base stats on Christmas cards. Recycles for 100 Clan Dollars.
 
 ### Opponents
 

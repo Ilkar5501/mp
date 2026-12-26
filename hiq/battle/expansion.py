@@ -58,9 +58,9 @@ class ExpansionEffects:
         if unit.name=='Shibayama':
             value=min(4,sum(a.noncombat_stat('rec')>a.noncombat_stat('def') for a in team.units))
             for ally in team.units:
-                if ally is unit or ally.character.school=='Nekoma':
+                if ally is unit or 'Nekoma' in ally.character.schools:
                     for stat in LIVE_STATS: ally.add_buff(stat,value,source=(unit.uid,'C'))
-            if value:self.log_target_effect(unit,'C',[a for a in team.units if a is unit or a.character.school=='Nekoma'],f'all combat stats+{value} through next action')
+            if value:self.log_target_effect(unit,'C',[a for a in team.units if a is unit or 'Nekoma' in a.character.schools],f'all combat stats+{value} through next action')
         if unit.name=='Suwa':
             targets=[]
             for ally in team.units:
@@ -147,7 +147,7 @@ class ExpansionEffects:
 
     def expansion_bond_penalty(self, ctx, unit):
         if not ctx: return 0
-        bond=any(a is not unit and a.character.school==unit.character.school for a in self.team(unit).units)
+        bond=any(a is not unit and a.character.shares_school(unit.character) for a in self.team(unit).units)
         return int(bond and any(a.name=='Nozawa' and self.source_allowed(ctx,a) for a in self.enemy_team(unit).units))
 
     def expansion_base_stats(self, unit, foe, ctx, stats):
@@ -164,7 +164,7 @@ class ExpansionEffects:
             mods['spd']-=6;mods['rec']-=6
         if name=='Shibayama':
             if initiated: mods['qik']+=5
-            if sum(a is not unit and a.character.school=='Nekoma' for a in team.units)>=3: mods['spd']+=3
+            if sum(a is not unit and 'Nekoma' in a.character.schools for a in team.units)>=3: mods['spd']+=3
             stack=unit.statuses.get('Learning'); value=int(stack.payload or 0) if stack else 0
             mods['def']+=value; mods['rec']+=value
         if name=='Suwa' and initiated: mods['qik']+=4
@@ -200,7 +200,7 @@ class ExpansionEffects:
                 ctx.temp_flags.setdefault('ally_stat_impacts',{}).setdefault(unit.uid,set()).add((source.uid,'C'))
             if source.name=='Nozawa' and self.source_allowed(ctx,source):
                 if unit is source or unit.lane=='front': mods['rec']+=2
-                enemy_bond=any(a is not foe and a.character.school==foe.character.school for a in self.team(foe).units)
+                enemy_bond=any(a is not foe and a.character.shares_school(foe.character) for a in self.team(foe).units)
                 if source is not unit and (unit.lane=='front' or enemy_bond):
                     ctx.temp_flags.setdefault('ally_stat_impacts',{}).setdefault(unit.uid,set()).add((source.uid,'C'))
             if source.name=='Echigo' and source is not unit and self.source_allowed(ctx,source) and self.team_hp_pct(unit)<=50:

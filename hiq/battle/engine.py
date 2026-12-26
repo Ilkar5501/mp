@@ -139,11 +139,8 @@ class BattleEngine(WinterEffects, NisekyuEffects, RosterUpdateEffects, ShieldEff
                 original_lane=lane, base=stats, max_cd=max(0,int(char.ult_cd)+int(equipment_key(card)=="weighted_wristbands")), cd=max(0,int(char.ult_cd)+int(equipment_key(card)=="weighted_wristbands")),
             ))
         # Same-school synergy is permanent and applies to all listed stats, including HP.
-        schools={'Aoba Johsai','Nekoma','Fukurodani','Karasuno'}
         for u in units:
-            bonus=sum(1 for a in units if a is not u and (a.character.school==u.character.school
-                or (u.char_id==QUARTET and a.character.school in schools)
-                or (a.char_id==QUARTET and u.character.school in schools)))
+            bonus=sum(1 for a in units if a is not u and a.character.shares_school(u.character))
             if u.character.school==SCHOOL and any(equipment_key(a.card)=='raku_s_locket' for a in units):bonus*=2
             if bonus:
                 for stat in ('hp','pow','qik','def','rec','spd','jmp'):

@@ -50,10 +50,21 @@ class Winter(unittest.TestCase):
     def test_hat(self):
         for i in range(100):
             raw,_=x.drops('hard',False,random.Random(i))
-            boosted,key=x.drops('hard',True,random.Random(i))
-            self.assertEqual(set(raw),set(boosted))
-            self.assertEqual(sum(boosted.values()),sum(raw.values())+bool(raw))
-            if raw:self.assertEqual(boosted[key],raw[key]+1)
+            for hats in (0,1,2):
+                boosted,bonuses=x.drops('hard',hats,random.Random(i))
+                self.assertEqual(set(raw),set(boosted))
+                self.assertEqual(sum(bonuses.values()),hats if raw else 0)
+                for key in raw:
+                    self.assertEqual(boosted[key],raw[key]+bonuses.get(key,0))
+
+    def test_quartet_schools(self):
+        q=CHAR_BY_ID[x.QUARTET]
+        self.assertEqual(set(q.schools),{'Aoba Johsai','Nekoma','Fukurodani','Karasuno'})
+        for c in CHAR_BY_ID.values():
+            self.assertEqual(q.shares_school(c),c is q or c.school in q.schools)
+            self.assertEqual(c.shares_school(q),q.shares_school(c))
+        self.assertEqual(CHAR_BY_ID[x.SANTA].school,'Fukurodani')
+        self.assertEqual(CHAR_BY_ID[x.GRINCH].school,'Nekoma')
 
     def test_ace(self):
         e,a,d,ctx=duel(x.ACE)
@@ -198,11 +209,25 @@ class WinterStore(unittest.IsolatedAsyncioTestCase):
         store=RaidStore(self.db)
         with patch.object(store,'_team_snapshot',AsyncMock(return_value=snapshot_specs(x.cpu('hard',3)))),patch.object(x,'active',return_value=True):
             row=await store.start(1,'Test',1,1,3,'c26',difficulty='easy')
-        with patch.object(x,'drops',return_value=({x.NAMES[0]:3},x.NAMES[0])) as drop:
+        with patch.object(x,'drops',return_value=({x.NAMES[0]:3},{x.NAMES[0]:1})) as drop:
             await store.finish(row['id'],{'winner_side':'A'})
-            self.assertTrue(drop.call_args.args[1])
+            self.assertEqual(drop.call_args.args[1],1)
             with self.assertRaises(ValueError):await store.finish(row['id'],{'winner_side':'A'})
         async with self.db.connect() as c:self.assertEqual(await balance(c,1,'item_shard',x.NAMES[0]),3)
+
+    async def test_two_hats_one_drop(self):
+        team=x.cpu('hard',3)
+        team[0][0].equipment_key=x.HAT
+        state=dict(a=snapshot_specs(team),difficulty='hard')
+        from unittest.mock import Mock
+        rng=Mock()
+        rng.random.side_effect=[0,1,1,1]
+        rng.randint.return_value=1
+        rng.choice.return_value=x.NAMES[0]
+        async with self.store.tx() as c:
+            await x.settle(c,1,state,rng)
+            self.assertEqual(await balance(c,1,'item_shard',x.NAMES[0]),3)
+        self.assertEqual(state['hat_bonuses'],{x.NAMES[0]:2})
 
     async def test_fusion(self):
         await self.db.set_user_fields(1,coins=1500)

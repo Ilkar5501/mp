@@ -86,7 +86,7 @@ class AllForOneEngine(BattleEngine):
 
     def expansion_bond_penalty(self,ctx,unit):
         foes=self.teams['B' if unit.side=='A' else 'A'].units
-        bond=any(a is not unit and a.character.school==unit.character.school for a in self.team(unit).units)
+        bond=any(a is not unit and a.character.shares_school(unit.character) for a in self.team(unit).units)
         return int(bond and any(a.name=='Nozawa' and self.skill_enabled(a,'C') and self.source_allowed(ctx,a) for a in foes))
 
     def apply_match_start(self):
@@ -153,7 +153,7 @@ class AllForOneEngine(BattleEngine):
         elif name=='Ushijima' and self.turn%2:buffs={'jmp':6}
         elif name=='Aran':buffs={'pow':6}
         elif name=='Suga':buffs={'pow':6,'qik':6,'spd':6}
-        elif name=='Shibayama' and f.character.school=='Nekoma':
+        elif name=='Shibayama' and 'Nekoma' in f.character.schools:
             value=min(4,sum(a.noncombat_stat('rec')>a.noncombat_stat('def') for a in self.team(source).units))
             buffs={k:value for k in ('pow','qik','def','rec','spd','jmp')}
         elif name=='Lev':buffs={'rec':6}

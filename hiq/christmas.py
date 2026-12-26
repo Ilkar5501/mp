@@ -34,18 +34,22 @@ def resolve_card(card,char):
         if dest=='U':cd=donor.ult_cd
     return replace(char,abilities=abilities,extended=extended,ult_cd=cd)
 
-def drops(level,hat,rng):
+def drops(level,hats,rng):
     _,chance,maximum=LEVELS[level]
     rewards={k:rng.randint(1,maximum) for k in NAMES if rng.random()<chance}
-    bonus=rng.choice(list(rewards)) if hat and rewards else None
-    if bonus:rewards[bonus]+=1
-    return rewards,bonus
+    bonuses={}
+    if rewards:
+        for _ in range(hats):
+            material=rng.choice(list(rewards))
+            bonuses[material]=bonuses.get(material,0)+1
+            rewards[material]+=1
+    return rewards,bonuses
 
 async def settle(c,uid,state,rng):
-    hat=any(x['card'].get('equipment_key')==HAT and x['character']['id'] in (SANTA,GRINCH,QUARTET) for x in state['a'])
-    amounts,bonus=drops(state['difficulty'],hat,rng)
+    hats=sum(x['card'].get('equipment_key')==HAT and x['character']['id'] in (SANTA,GRINCH,QUARTET) for x in state['a'])
+    amounts,bonuses=drops(state['difficulty'],hats,rng)
     state['materials']=amounts
-    state['hat_bonus']=bonus
+    state['hat_bonuses']=bonuses
     for material,n in amounts.items():
         await credit(c,uid,'item_shard',material,n)
 

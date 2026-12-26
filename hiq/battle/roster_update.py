@@ -84,7 +84,7 @@ class RosterUpdateEffects:
                     self.log_target_effect(source,'B',[target],'removes all debuffs after combat')
         unit=ctx.attacker
         if owns(unit,KUNIMI,'C') and self.skill_enabled(unit,'C') and ctx.temp_flags.get('kunimi_full_power'):
-            allies=[a for a in self.effect_recipients(unit) if a.character.school=='Aoba Johsai']
+            allies=[a for a in self.effect_recipients(unit) if 'Aoba Johsai' in a.character.schools]
             if allies:
                 for ally in allies:
                     for stat in ('pow','spd'):ally.add_buff(stat,4,source=(unit.uid,'C'))
